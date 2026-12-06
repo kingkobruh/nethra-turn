@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nethra turn detector</title>
+<style>body{font:15px/1.5 -apple-system,system-ui,sans-serif;margin:24px;color:#222}code{background:#f2f2f2;padding:1px 4px;border-radius:4px}</style>
+</head>
+<body>
+<h1>Nethra turn detector</h1>
+<p>Helper page for Karthik's call assistant. Google Voice loads it in a hidden, sandboxed frame and sends it call audio. It answers with one thing only: has the other person started talking, or finished their sentence?</p>
+<p>Inside: <a href="https://github.com/snakers4/silero-vad">Silero VAD</a> (MIT) to hear speech, <a href="https://github.com/pipecat-ai/smart-turn">Pipecat Smart Turn v3.2</a> (BSD-2) to judge if a sentence is finished, and Microsoft's <a href="https://github.com/microsoft/onnxruntime">ONNX Runtime Web</a> 1.17.3 (MIT) to run them. All three are pinned to exact versions and checked by hash. Audio stays in this frame; nothing is stored or sent anywhere.</p>
+<p id="st">Status: loading…</p>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.wasm.min.js" integrity="sha384-IIbXcAhgJQi54B2BSFW89jOHuticITcB+QZcTVdOax8V9g6V4t9a3y6VoS0Psk+A" crossorigin="anonymous"></script>
+<script src="stfeat.js"></script>
+<script src="turn.js"></script>
+<script>
+{
+  const PARENT = 'https://voice.google.com';
+  const st = document.getElementById('st');
+  const send = (m) => { if (window.parent !== window) window.parent.postMessage(Object.assign({ src: 'nethra-turn' }, m), PARENT); };
+  ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
+  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/';
+  const SRC = {
+    vadUrl: 'https://cdn.jsdelivr.net/gh/snakers4/silero-vad@v6.2.3/src/silero_vad/data/silero_vad.onnx',
+    vadSha256: '1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3',
+    stUrl: 'https://huggingface.co/pipecat-ai/smart-turn-v3/resolve/f766f81d3cfdf7737ac64aad813d91bbfd56bf93/smart-turn-v3.2-cpu.onnx',
+    stSha256: '2bb026316b14a660486a75b1733cd3fbab8c2fd0314dc9af7be49f8cca967e4f',
+  };
+  const det = new NethraTurn();
+  det.eps = { executionProviders: ['wasm'] };
+  det.onEvent = (e) => send(e);
+  det.init(ort, SRC).then(() => { st.textContent = 'Status: ready'; send({ type: 'ready' }); })
+    .catch((e) => { st.textContent = 'Status: failed - ' + e; send({ type: 'error', msg: String(e && e.message || e) }); });
+  window.addEventListener('message', (ev) => {
+    if (ev.origin !== PARENT || !ev.data) return;
+    const d = ev.data;
+    if (d.type === 'audio' && d.pcm) det.push(d.pcm instanceof Float32Array ? d.pcm : new Float32Array(d.pcm));
+    else if (d.type === 'config' && d.opts) Object.assign(det.o, d.opts);
+    else if (d.type === 'ping') send({ type: 'pong', o: det.o });
+  });
+}
+</script>
+</body>
+</html>
