@@ -9,9 +9,9 @@
 <body>
 <h1>Nethra turn detector</h1>
 <p>Helper page for Karthik's call assistant. Google Voice loads it in a hidden, sandboxed frame and sends it call audio. It answers with one thing only: has the other person started talking, or finished their sentence?</p>
-<p>Inside: <a href="https://github.com/snakers4/silero-vad">Silero VAD</a> (MIT) to hear speech, <a href="https://github.com/pipecat-ai/smart-turn">Pipecat Smart Turn v3.2</a> (BSD-2) to judge if a sentence is finished, and Microsoft's <a href="https://github.com/microsoft/onnxruntime">ONNX Runtime Web</a> 1.17.3 (MIT) to run them. All three are pinned to exact versions and checked by hash. Audio stays in this frame; nothing is stored or sent anywhere.</p>
+<p>Inside: <a href="https://github.com/snakers4/silero-vad">Silero VAD</a> (MIT) to hear speech, <a href="https://github.com/pipecat-ai/smart-turn">Pipecat Smart Turn v3.2</a> (BSD-2) to judge if a sentence is finished, and Microsoft's <a href="https://github.com/microsoft/onnxruntime">ONNX Runtime Web</a> 1.29.0 (MIT) to run them. All three are pinned to exact versions and checked by hash. Audio stays in this frame; nothing is stored or sent anywhere.</p>
 <p id="st">Status: loading…</p>
-<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/ort.wasm.min.js" integrity="sha384-IIbXcAhgJQi54B2BSFW89jOHuticITcB+QZcTVdOax8V9g6V4t9a3y6VoS0Psk+A" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.29.0/dist/ort.wasm.min.js" integrity="sha384-DfEnWLXuEOU4PRJhIXAuIsQhFvN453lwU7ictUMLLm3uyjMOvi5V87PJq21S1+MW" crossorigin="anonymous"></script>
 <script src="stfeat.js"></script>
 <script src="turn.js"></script>
 <script>
@@ -20,7 +20,7 @@
   const st = document.getElementById('st');
   const send = (m) => { if (window.parent !== window) window.parent.postMessage(Object.assign({ src: 'nethra-turn' }, m), PARENT); };
   ort.env.wasm.numThreads = 1; ort.env.wasm.proxy = false;
-  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/';
+  ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.29.0/dist/';
   const SRC = {
     vadUrl: 'https://cdn.jsdelivr.net/gh/snakers4/silero-vad@v6.2.3/src/silero_vad/data/silero_vad.onnx',
     vadSha256: '1a153a22f4509e292a94e67d6f9b85e8deb25b4988682b7e174c65279d8788e3',
