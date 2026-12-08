@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Opening Claude</title>
+<style>body{font:17px/1.5 -apple-system,system-ui,sans-serif;margin:15vh auto;max-width:520px;padding:0 20px;color:#111}a{color:#111;font-weight:600}</style></head>
+<body><p id="m">Opening the Claude app...</p>
+<script>
+(function(){
+  var u = new URLSearchParams(location.search).get('u') || '';
+  var ok = /^claude:\/\/claude\.ai\/(new(\?q=[^\s"'<>]*)?|chat\/[0-9a-f-]{36})$/.test(u);
+  var m = document.getElementById('m');
+  if (!ok) { m.textContent = 'This link is not a Claude chat link.'; return; }
+  location.href = u;
+  m.textContent = 'Opening the Claude app. If nothing happens, ';
+  var a = document.createElement('a'); a.href = u; a.textContent = 'click here';
+  m.appendChild(a); m.appendChild(document.createTextNode('. You can close this tab.'));
+})();
+</script></body></html>
