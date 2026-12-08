@@ -7,8 +7,12 @@ class NethraTurn {
     this.o = Object.assign({
       vadConf: 0.5,        // Silero speech probability threshold
       startMs: 96,         // speech needed before we call it a turn start
-      stopMs: 200,         // pause before we ask Smart Turn
-      hardStopMs: 1800,    // pause after which the turn ends no matter what
+      earlyMs: 96,         // pause after which Smart Turn starts thinking (runs while we wait)
+      stopMs: 160,         // minimum pause before a turn can end
+      hardStopMs: 1200,    // pause after which the turn ends no matter what
+      shortMs: 1200,       // utterances with less speech than this ("Hello?") use shortThreshold
+      shortThreshold: 0.3,
+      recheckMs: 256,      // second look if the early one said "not finished"
       preMs: 500,          // audio kept from before speech start
       turnThreshold: 0.5,  // Smart Turn: P(complete) above this ends the turn
     }, opts);
@@ -16,7 +20,7 @@ class NethraTurn {
     this.buf = new Float32Array(0);
     this.ctx = new Float32Array(64);
     this.state = new Float32Array(2 * 1 * 128);
-    this.speaking = false; this.speechRun = 0; this.silence = 0; this.asked = false; this.quietSinceReset = 0;
+    this.speaking = false; this.speechRun = 0; this.silence = 0; this.asked = false; this.quietSinceReset = 0; this.pendingP = null; this.voicedMs = 0;
     this.pre = []; this.seg = []; this.busy = Promise.resolve();
   }
   // src = { vadUrl, vadSha256, stUrl, stSha256 }: model files are checked against pinned SHA-256 hashes before use.
@@ -55,30 +59,36 @@ class NethraTurn {
       this.quietSinceReset = voiced ? 0 : this.quietSinceReset + 1;
       if (this.quietSinceReset * ms > 5000) { this.state = new Float32Array(256); this.ctx = new Float32Array(64); this.quietSinceReset = 0; }
       if (this.speechRun * ms >= o.startMs) {
-        this.speaking = true; this.seg = this.pre.slice(); this.pre = []; this.silence = 0; this.asked = false;
+        this.speaking = true; this.seg = this.pre.slice(); this.pre = []; this.silence = 0; this.asked = false; this.pendingP = null; this.heldOnce = false; this.voicedMs = this.speechRun * ms;
         this.onEvent({ type: 'start', t: Date.now() });
       }
       return;
     }
     this.seg.push(chunk);
     if (this.seg.length * ms > 8000) this.seg.shift();
-    if (voiced) { this.silence = 0; this.asked = false; return; }
+    if (voiced) { this.silence = 0; this.asked = false; this.pendingP = null; this.heldOnce = false; this.voicedMs += ms; return; }
     this.silence++;
     const silMs = this.silence * ms;
-    if (silMs >= o.stopMs && !this.asked) {
-      this.asked = true;
+    // ask early (fast path); if the answer was "not finished", ask once more at a normal pause length
+    const again = this.asked === 1 && silMs >= o.recheckMs && this.pendingP != null && this.pendingP <= (this.voicedMs < o.shortMs ? o.shortThreshold : o.turnThreshold);
+    if ((silMs >= o.earlyMs && !this.asked) || again) {
+      this.asked = (this.asked || 0) + 1;
       const all = new Float32Array(this.seg.length * 512); this.seg.forEach((c, i) => all.set(c, i * 512));
       const t0 = Date.now();
       const r = await this.st.run({ input_features: new this.ort.Tensor('float32', ST.features(all), [1, 80, 800]) });
-      const prob = r[this.st.outputNames[0]].data[0], infMs = Date.now() - t0;
-      if (prob > o.turnThreshold) return this._end('model', prob, silMs, infMs);
-      this.onEvent({ type: 'hold', p: prob, silenceMs: silMs, infMs });
+      this.pendingP = r[this.st.outputNames[0]].data[0]; this.infMs = Date.now() - t0;
     }
-    if (silMs >= o.hardStopMs) this._end('timeout', null, silMs, 0);
+    if (this.pendingP != null && silMs >= o.stopMs) {
+      const thr = this.voicedMs < o.shortMs ? o.shortThreshold : o.turnThreshold;
+      if (this.pendingP > thr) return this._end('model', this.pendingP, silMs, this.infMs);
+      if (!this.heldOnce) { this.heldOnce = true; this.onEvent({ type: 'hold', p: this.pendingP, silenceMs: silMs, infMs: this.infMs }); }
+    }
+    if (silMs >= o.hardStopMs) this._end('timeout', this.pendingP, silMs, 0);
   }
   _end(reason, p, silenceMs, infMs) {
-    this.speaking = false; this.speechRun = 0; this.silence = 0; this.asked = false; this.seg = []; this.pre = [];
-    this.onEvent({ type: 'end', reason, p, silenceMs, infMs, t: Date.now() });
+    const voicedMs = this.voicedMs;
+    this.speaking = false; this.speechRun = 0; this.silence = 0; this.asked = false; this.seg = []; this.pre = []; this.pendingP = null; this.heldOnce = false; this.voicedMs = 0;
+    this.onEvent({ type: 'end', reason, p, silenceMs, infMs, voicedMs, t: Date.now() });
   }
 }
 if (typeof module !== 'undefined') module.exports = NethraTurn;
